@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root{--bg:245 246 251;--card:255 255 255;--tx:22 26 38;--mu:102 112 133;--bd:227 230 239;--pr:79 70 229;--prt:255 255 255;--ok:21 128 61;--okb:230 246 236;--er:198 40 40;--erb:253 234 234;--wa:163 90 0;--wab:255 243 220}
+.dark{--bg:13 15 22;--card:22 25 35;--tx:232 234 242;--mu:152 160 182;--bd:39 44 58;--pr:139 133 255;--prt:13 15 22;--ok:74 222 128;--okb:16 48 29;--er:248 113 113;--erb:58 26 28;--wa:251 191 36;--wab:58 44 16}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{@apply bg-bg text-tx font-sans antialiased;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@layer components{
+ .card{@apply bg-card border border-bd rounded-2xl p-4}
+ .btn{@apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-bd bg-card px-4 py-2.5 text-sm font-semibold text-tx transition hover:border-pr disabled:opacity-45 disabled:cursor-not-allowed}
+ .btn-p{@apply bg-pr text-prt border-pr hover:opacity-90}
+ .btn-sm{@apply px-3 py-1.5 text-xs rounded-lg}
+ .inp{@apply w-full rounded-xl border border-bd bg-bg px-3 py-2.5 text-sm text-tx outline-none focus:border-pr focus:ring-2 focus:ring-pr/30}
+ .chip{@apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold bg-okb text-ok}
+ .chip-w{@apply bg-wab text-wa}
+ .chip-n{@apply bg-bg text-mu border border-bd}
+ .lbl{@apply text-xs font-semibold text-mu mb-1 block}
+ .wrap{overflow-wrap:anywhere;min-width:0}
+}
+.qimg{max-width:100%;height:auto;display:block;mix-blend-mode:multiply}
+.dark .qimg{filter:invert(1);mix-blend-mode:screen}
