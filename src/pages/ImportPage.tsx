@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { importFile, type ImportedFile } from '../lib/import/importer'
+import { importFile, importImages, isImageFile, type ImportedFile } from '../lib/import/importer'
 import { listSets, putQuestions, putSet, setQuestions, useQuery } from '../lib/db'
 import { pl, uid } from '../lib/util'
 import type { Question, QSet } from '../lib/types'
@@ -17,9 +17,11 @@ export default function ImportPage() {
 
   const run = async (list: File[]) => {
     const fs = list.filter((f) => /\.(pdf|docx?)$/i.test(f.name) || f.type === 'application/pdf')
-    if (!fs.length) return toast('Потрібні файли PDF або Word (.docx)')
+    const imgs = list.filter(isImageFile)
+    if (!fs.length && !imgs.length) return toast('Потрібні файли PDF, Word (.docx) або зображення PNG/JPG/WEBP')
     const out: ImportedFile[] = []
     for (const f of fs) { setBusy(`Читаю «${f.name}»…`); out.push(await importFile(f, (p, n) => setBusy(`Читаю «${f.name}» — ${p} із ${n}…`))) }
+    if (imgs.length) out.push(await importImages(imgs, setBusy))
     setBusy('')
     const ok = out.filter((o) => !o.error)
     setFiles(out); setNames(out.map((o) => o.file)); setPg(0); setOnlyBad(false)
@@ -47,12 +49,12 @@ export default function ImportPage() {
   const upd = (idx: number, q: Question) => setItems((l) => l.map((x, i) => (i === idx ? { ...x, q } : x)))
   return (
     <div className="animate-up">
-      <PageTitle title="Імпорт тестів" sub="PDF або Word (.docx). Файли обробляються у вашому браузері та нікуди не надсилаються." />
+      <PageTitle title="Імпорт тестів" sub="PDF, Word (.docx) або скриншоти (PNG, JPG, WEBP — можна кілька одразу). Усе обробляється у вашому браузері й нікуди не надсилається." />
       {!files.length && (
         <label className={`block rounded-2xl border-2 border-dashed p-10 text-center cursor-pointer transition ${drag ? 'border-pr bg-card' : 'border-bd bg-card'}`}
           onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); run([...e.dataTransfer.files]) }}>
-          <input type="file" hidden multiple accept="application/pdf,.pdf,.docx,.doc" data-testid="file-input" onChange={(e) => { const l = [...(e.target.files || [])]; e.target.value = ''; run(l) }} />
-          <div className="text-4xl mb-2">📄</div><b>Перетягніть файли сюди або натисніть, щоб обрати</b>
+          <input type="file" hidden multiple accept="application/pdf,.pdf,.docx,.doc,image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" data-testid="file-input" onChange={(e) => { const l = [...(e.target.files || [])]; e.target.value = ''; run(l) }} />
+          <div className="text-4xl mb-2">📄</div><b>Перетягніть файли чи скриншоти сюди або натисніть, щоб обрати</b>
           <p className="text-mu text-sm mt-1">Правильні відповіді розпізнаються за кольором, жирним шрифтом, виділенням або рядком «Відповідь: Б». Перед збереженням ви все перевірите.</p>
         </label>
       )}
@@ -63,6 +65,8 @@ export default function ImportPage() {
           <div className="card mt-3 space-y-3">
             <b>Перевірка перед збереженням</b>
             <div className="text-sm text-mu">Розпізнано питань: <b className="text-tx">{total}</b>{bad > 0 && <> · <b className="text-wa">потребують виправлення: {bad}</b> (без правильної відповіді — не потраплять у тест, доки не виправите)</>}</div>
+            {files.map((f) => f.notes?.map((n, k) => <div key={f.file + k} className="text-xs text-wa">⚠ {n}</div>))}
+            {files.map((f, i) => f.previews?.length ? <details key={'pv' + i} className="text-xs"><summary className="cursor-pointer font-semibold text-mu">Показати оригінали скриншотів ({f.previews.length})</summary><div className="grid gap-2 mt-2 sm:grid-cols-2">{f.previews.map((u, k) => <img key={k} src={u} alt={'Скриншот ' + (k + 1)} className="rounded-lg border border-bd w-full" />)}</div></details> : null)}
             {files.map((f, i) => !f.error && <div key={i} className="text-xs text-mu">«{f.file}»: розпізнано за — {f.how}{f.gaps.length > 0 && <span className="text-wa"> · можливо, пропущено питання №{f.gaps.join(', ')}</span>}</div>)}
             <div className="grid gap-2 sm:grid-cols-2">
               <div><label className="lbl">Куди зберегти</label><select className="inp" value={target} onChange={(e) => setTarget(e.target.value)}><option value="new">Створити новий набір (за файлом)</option>{sets?.map((s) => <option key={s.id} value={s.id}>Додати до: {s.name}</option>)}</select></div>
