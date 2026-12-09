@@ -89,6 +89,8 @@ export default function QuestionEditor({ q, index, onChange, onDelete }: P) {
                 {o.image && <img className="qimg mb-1" style={{ maxHeight: 90, width: 'auto' }} src={o.image} alt="" />}
                 <input className="inp" value={o.text} placeholder={o.image ? '(варіант-зображення)' : 'Текст варіанта'} onChange={(e) => set({ options: q.options.map((x) => (x.id === o.id ? { ...x, text: e.target.value } : x)) })} />
               </div>
+              <label className="btn btn-sm mt-1.5 cursor-pointer" title="Додати зображення до варіанта" aria-label="Додати зображення до варіанта">🖼<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { const u = await fileToDataUrl(f); set({ options: q.options.map((x) => (x.id === o.id ? { ...x, image: u, text: x.text === '[рисунок]' ? '' : x.text } : x)) }) } catch { toast('Не вдалося додати зображення') } }} /></label>
+              {o.image && <button className="btn btn-sm mt-1.5" aria-label="Прибрати зображення варіанта" onClick={() => set({ options: q.options.map((x) => (x.id === o.id ? { ...x, image: undefined } : x)) })}>🗑</button>}
               <button className="btn btn-sm mt-1.5" onClick={() => set({ options: q.options.filter((x) => x.id !== o.id) })} aria-label="Прибрати варіант">✕</button>
             </div>
           ))}

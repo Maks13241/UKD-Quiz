@@ -1,6 +1,6 @@
 import { fromParsed } from '../legacy'
 import type { Question } from '../types'
-import { blankMarker, uid } from '../util'
+import { blankMarker, parseBlanks, uid } from '../util'
 // @ts-ignore — JS-модуль
 import { parsePdf, parseDocx } from './legacyParser.js'
 
@@ -21,6 +21,13 @@ const BLANK = /_{3,}|…{1,}|\.{4,}/g
 const SEP = /^(.+?)\s*(?:—|–|->|→|=>|=|\s-\s|:\s)\s*(.+)$/
 /** Розпізнані «питання з варіантами» стають питаннями на відповідність або з пропущеним словом, якщо це видно з тексту. */
 export function upgrade(q: Question): Question {
+  if (q.options.length >= 2 && q.options.every((o) => o.text.includes('‖'))) {
+    const ps = q.options.map((o) => o.text.split('‖').map((x) => x.trim()))
+    const real = ps.filter((p) => p[0] && p[1])
+    if (real.length >= 2) return { ...q, type: 'match', options: [], answers: [], pairs: real.map((p) => ({ id: uid(), left: p[0], right: p[1] })), needsReview: q.needsReview && ps.some((p) => !p[1]) }
+  }
+  if (!q.options.length && parseBlanks(q.text).length) return { ...q, type: 'cloze', answers: [], needsReview: false }
+  if (q.options.length && /\{\{[^{}]*\}\}/.test(q.text)) q = { ...q, text: q.text.replace(/\{\{([^{}]*)\}\}/g, '$1') }
   if (q.options.length >= 2 && /(відповідн|зіставт|співстав|співвіднес|встановіть|match)/i.test(q.text)) {
     const ps = q.options.map((o) => SEP.exec(o.text.trim()))
     if (ps.every(Boolean)) return { ...q, type: 'match', options: [], answers: [], pairs: ps.map((m) => ({ id: uid(), left: m![1].trim(), right: m![2].trim() })), needsReview: false }

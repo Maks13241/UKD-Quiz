@@ -9,7 +9,7 @@ export function fromParsed(q: any, setId: string, order: number): Question {
   const type = opts.length ? (nc > 1 ? 'multi' : 'single') : 'text'
   const answers: string[] = Array.isArray(q.a) ? q.a.map(String) : []
   const bad = opts.length ? opts.length < 2 || nc === 0 : answers.length === 0
-  return { id: q.id && typeof q.id === 'string' ? q.id : uid(), setId, type, text: String(q.t || ''), images: Array.isArray(q.im) ? q.im : [], imageOnly: !!q.io, options: opts, answers, explanation: '', topic: '', tags: [], difficulty: 2, flagged: !!q.fl, needsReview: bad, source: String(q.src || ''), order }
+  return { id: q.id && typeof q.id === 'string' ? q.id : uid(), setId, type, text: String(q.t || ''), images: Array.isArray(q.im) ? q.im : [], imageOnly: !!q.io, options: opts, answers, explanation: '', topic: '', tags: [], difficulty: 2, flagged: !!q.fl, needsReview: bad || !!q.nr, source: String(q.src || ''), order }
 }
 
 /** Одноразова міграція з localStorage версії 1 (працює, якщо обидва сайти на одному домені). */
