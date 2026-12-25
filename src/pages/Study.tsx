@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { Brain } from 'lucide-react'
 import { allProgress, allQuestions, getMeta, setMeta, useQuery } from '../lib/db'
 import { isValid } from '../lib/util'
 import { isDifficult, isMastered } from '../lib/srs'
@@ -9,7 +10,7 @@ export default function Study() {
   const nav = useNavigate()
   const d = useQuery(async () => ({ qs: (await allQuestions()).filter(isValid), pr: await allProgress(), newLimit: (await getMeta<number>('newLimit')) || 10 }))
   if (!d) return <Spinner />
-  if (!d.qs.length) return <Empty icon="🧠" title="Немає питань для повторення" text="Спершу імпортуйте або створіть тест."><Link className="btn btn-p" to="/import">Імпорт</Link></Empty>
+  if (!d.qs.length) return <Empty icon={<Brain size={24} />} title="Немає питань для повторення" text="Спершу імпортуйте або створіть тест."><Link className="btn btn-p" to="/import">Імпорт</Link></Empty>
   const prog = new Map(d.pr.map((p) => [p.qid, p])), now = Date.now()
   const due = d.qs.filter((q) => { const p = prog.get(q.id); return p && p.due <= now })
   const fresh = d.qs.filter((q) => !prog.has(q.id)).slice(0, d.newLimit)

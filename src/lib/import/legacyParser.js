@@ -100,15 +100,64 @@ async function parsePdf(f,cb,L0){
    // частково виділений рядок (пропущене слово): ділимо на відрізки за межами виділення, межі притискаємо до пробілів
    const cuts=[0];for(let k=1;k<L0;k++)if(flags[k]!==flags[k-1]){let c=k;for(let d=0;d<=3;d++){if(S0[k-d-1]===' '){c=k-d;break}if(S0[k+d]===' '){c=k+d+1;break}}cuts.push(c)}cuts.push(L0)
    for(let m=0;m+1<cuts.length;m++){const a=cuts[m],b2=cuts[m+1];if(b2<=a)continue;its.push({s:S0.slice(a,b2),bl:false,x:t[4]+a*i.width/L0,y:t[5],w:(b2-a)*i.width/L0,h,g:gr[0],r:gr[1],b:bold,l:flags[Math.min(L0-1,Math.floor((a+b2-1)/2))]})}});
-  const crop=(xa,ya,xb,yb)=>{if(!cvx)return'';try{const[a,b]=pdfjsLib.Util.applyTransform([xa,ya],vp.transform),[c,d]=pdfjsLib.Util.applyTransform([xb,yb],vp.transform),X=Math.max(0,Math.floor(Math.min(a,c))),Y=Math.max(0,Math.floor(Math.min(b,d))),W=Math.min(cvx.canvas.width-X,Math.ceil(Math.abs(c-a))),H=Math.min(cvx.canvas.height-Y,Math.ceil(Math.abs(d-b)));if(W<4||H<4)return'';
-   const id=cvx.getImageData(X,Y,W,H),dd=id.data;for(let k=0;k<dd.length;k+=4){const v=(dd[k]>200&&dd[k+1]>200&&dd[k+2]<170)?255:Math.min(dd[k],dd[k+1],dd[k+2]);dd[k]=dd[k+1]=dd[k+2]=v}let x0=W,y0=H,x1=-1,y1=-1;
+  const cropDev=(x0_,y0_,x1_,y1_,cv)=>{cv=cv||cvx;if(!cv)return'';try{const X=Math.max(0,Math.floor(x0_)),Y=Math.max(0,Math.floor(y0_)),W=Math.min(cv.canvas.width-X,Math.ceil(x1_-x0_)),H=Math.min(cv.canvas.height-Y,Math.ceil(y1_-y0_));if(W<4||H<4)return'';
+   const id=cv.getImageData(X,Y,W,H),dd=id.data;for(let k=0;k<dd.length;k+=4){const v=(dd[k]>200&&dd[k+1]>200&&dd[k+2]<170)?255:Math.min(dd[k],dd[k+1],dd[k+2]);dd[k]=dd[k+1]=dd[k+2]=v}let x0=W,y0=H,x1=-1,y1=-1;
    for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){const k=(yy*W+xx)*4;if(Math.min(dd[k],dd[k+1],dd[k+2])<235){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}}
-   if(x1<0)return'';const pw=x1-x0+9,ph=y1-y0+9,c2=document.createElement('canvas');c2.width=pw;c2.height=ph;const k2=c2.getContext('2d');k2.fillStyle='#fff';k2.fillRect(0,0,pw,ph);k2.putImageData(id,4-x0,4-y0,x0,y0,x1-x0+1,y1-y0+1);return c2.toDataURL(pw*ph<60000?'image/png':'image/jpeg',.85)}catch(e){return''}};
+   if(x1<0)return'';const pw=x1-x0+9,ph=y1-y0+9,c2=document.createElement('canvas');c2.width=pw;c2.height=ph;const k2=c2.getContext('2d');k2.fillStyle='#fff';k2.fillRect(0,0,pw,ph);k2.putImageData(id,4-x0,4-y0,x0,y0,x1-x0+1,y1-y0+1);return c2.toDataURL(pw*ph<60000?'image/png':'image/jpeg',.85)}catch(e){return''}}
+  const crop=(xa,ya,xb,yb)=>{if(!cvx)return'';try{const[a,b]=pdfjsLib.Util.applyTransform([xa,ya],vp.transform),[c,d]=pdfjsLib.Util.applyTransform([xb,yb],vp.transform);return cropDev(Math.min(a,c),Math.min(b,d),Math.max(a,c),Math.max(b,d))}catch(e){return''}};
   its.sort((a,b)=>b.y-a.y||a.x-b.x);let cur=null;const gl=[];
   its.forEach(i=>{if(cur&&Math.abs(i.y-cur.y)<((i.bl||cur.bl)?i.h*.9:Math.max(2,i.h*.4))){cur.i.push(i);cur.bl=cur.bl||i.bl}else{cur={y:i.y,bl:i.bl,i:[i]};gl.push(cur)}});
   gl.forEach(g=>{g.i.sort((a,b)=>a.x-b.x);let t='',n=0,bc=0,lc=0,gc=0,rc=0,e=null,pv=null,open=false;g.gap=0;const part=!g.i[0].bl&&g.i.some(i=>i.l)&&g.i.some(i=>!i.l&&i.s.trim().length>2);
    g.i.forEach(i=>{const k=i.s.trim().length;if(e!==null&&i.x-e>i.h*.15&&!/\s$/.test(t)&&!/^\s/.test(i.s))t+=' ';if(e!==null&&i.x-e>i.h*.5&&!pv.bl)g.gap=1;if(part){if(i.l&&!open){t+='{{';open=true}else if(!i.l&&open){t=t.replace(/\s+$/,'')+'}} ';open=false}}t+=i.s;e=i.x+i.w;pv=i;n+=k;if(i.b)bc+=k;if(i.l)lc+=k;if(i.g)gc+=k;if(i.r)rc+=k});if(open)t=t.replace(/\s+$/,'')+'}}';
    g.t=t.replace(/\s+/g,' ').trim();g.n=n;g.bc=bc;g.lc=lc;g.gc=gc;g.rc=rc;g.hh=Math.max(...g.i.map(i=>i.h));g.bl=g.i[0].bl;if(g.bl){if(g.i[0].g)g.gc=g.n;else if(g.i[0].r)g.rc=g.n}});
+  /** Завдання на відповідність у PDF: фігури (картинки, матриці, графи) зліва, текстові варіанти справа — за координатами блоків. */
+  const detectMatch=async()=>{
+   if(!cvx||!vp)return
+   const SC=vp.scale||1.5,dv=(x,y)=>pdfjsLib.Util.applyTransform([x,y],vp.transform)
+   const box=g=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.i.forEach(i=>{const a=dv(i.x,i.y),b=dv(i.x+i.w,i.y+i.h*1.05);x0=Math.min(x0,a[0],b[0]);x1=Math.max(x1,a[0],b[0]);y0=Math.min(y0,a[1],b[1]);y1=Math.max(y1,a[1],b[1])});return{x0,y0,x1:x1,y1:y1+g.hh*SC*0.3}}
+   gl.forEach(g=>{g.bx=box(g)})
+   const CW=cvx.canvas.width,CH=cvx.canvas.height,isQ=g=>!g.bl&&QR.test(g.t)&&g.t.length>3,KW=/(відповідн|зіставт|співстав|співвіднес|встановіть|match)/i
+   const jobs=[]
+   gl.forEach((qg,qk)=>{
+    if(!isQ(qg)||!KW.test(qg.t)||qg.mq)return
+    let qe=qk
+    while(qe+1<gl.length&&!gl[qe+1].bl&&!isQ(gl[qe+1])&&gl[qe+1].bx.y0-gl[qe].bx.y1<gl[qe].hh*SC*0.9&&Math.abs(gl[qe+1].bx.x0-qg.bx.x0)<gl[qe].hh*SC*2&&gl[qe+1].t.length>8)qe++
+    let nk=gl.findIndex((g,k)=>k>qe&&isQ(g)&&!KW.test(g.t));if(nk<0)nk=gl.length
+    const yA=Math.floor(gl[qe].bx.y1+2),yB=Math.ceil(nk<gl.length?gl[nk].bx.y0-2:CH-2);if(yB-yA<60)return
+    const reg=gl.map((g,k)=>k).filter(k=>k>qe&&k<nk),text=k=>gl[k].t
+    const CE=3,gw=Math.ceil(CW/CE),gh=Math.ceil((yB-yA)/CE),id=cvx.getImageData(0,yA,CW,yB-yA).data,boxes=reg.map(k=>gl[k].bx)
+    const inText=(x,y)=>boxes.some(b=>x>=b.x0-1&&x<=b.x1+1&&y+yA>=b.y0-1&&y+yA<=b.y1+1)
+    const ink=new Uint8Array(gw*gh)
+    for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let on=0;for(let dy=0;dy<CE&&!on;dy++)for(let dx=0;dx<CE;dx++){const px=x*CE+dx,py=y*CE+dy;if(px>=CW||py>=yB-yA)continue;const o=(py*CW+px)*4;if(Math.min(id[o],id[o+1],id[o+2])<190&&!inText(px,py)){on=1;break}}ink[y*gw+x]=on}
+    const R=3,dil=new Uint8Array(gw*gh)
+    for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)if(ink[y*gw+x])for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const yy=y+dy,xx=x+dx;if(yy>=0&&yy<gh&&xx>=0&&xx<gw)dil[yy*gw+xx]=1}
+    const lab=new Int32Array(gw*gh).fill(-1),blobs=[]
+    for(let y0=0;y0<gh;y0++)for(let x0=0;x0<gw;x0++){if(!dil[y0*gw+x0]||lab[y0*gw+x0]>=0)continue
+      const st=[[x0,y0]],id2=blobs.length,B={x0:1e9,y0:1e9,x1:-1,y1:-1,n:0};lab[y0*gw+x0]=id2
+      while(st.length){const[x,y]=st.pop();if(ink[y*gw+x]){B.n++;B.x0=Math.min(B.x0,x);B.y0=Math.min(B.y0,y);B.x1=Math.max(B.x1,x);B.y1=Math.max(B.y1,y)}
+        for(const[ax,ay]of[[1,0],[-1,0],[0,1],[0,-1]]){const xx=x+ax,yy=y+ay;if(xx>=0&&xx<gw&&yy>=0&&yy<gh&&dil[yy*gw+xx]&&lab[yy*gw+xx]<0){lab[yy*gw+xx]=id2;st.push([xx,yy])}}}
+      blobs.push(B)}
+    const fig=blobs.filter(b=>b.n>=20&&(b.x1-b.x0+1)*CE>=28&&(b.y1-b.y0+1)*CE>=24).map(b=>({x0:b.x0*CE,y0:yA+b.y0*CE,x1:(b.x1+1)*CE,y1:yA+(b.y1+1)*CE}))
+    const leftFig=fig.filter(b=>b.x1<CW*0.55).sort((a,b)=>a.y0-b.y0||a.x0-b.x0)
+    if(leftFig.length<2)return
+    const lx=Math.max(...leftFig.map(b=>b.x1)),isNum=k=>/^\d{1,2}\s*[.)]?$/.test(text(k)),isKey=k=>KR.test(text(k))
+    const rightK=reg.filter(k=>!gl[k].bl&&gl[k].bx.x0>=lx-6&&!isNum(k)&&!isKey(k)&&text(k).length>1)
+    if(rightK.length<2)return
+    const LBL=/^([А-ЯІЇЄA-Z]|\d{1,2})\s*[.)]\s*(.*)$/,right=[];const labeled=rightK.filter(k=>LBL.test(text(k))).length>=2
+    rightK.forEach(k=>{const t=text(k),m=LBL.exec(t);if(labeled){if(m)right.push({t:m[2].trim(),im:'',lab:m[1]});else if(right.length)right[right.length-1].t+=' '+t}else right.push({t,im:'',lab:''})})
+    const used=new Set(rightK),numK=reg.filter(k=>isNum(k)&&gl[k].bx.x1<=lx+6)
+    const left=leftFig.map((b,i)=>{let lb='';const nk2=numK.find(k=>{const bb=gl[k].bx;return bb.x1<=b.x0+8&&bb.y1>=b.y0-10&&bb.y0<=b.y1+10});if(nk2!==undefined){lb=text(nk2).replace(/\D/g,'');used.add(nk2)}
+      return{t:'',im:cropDev(b.x0-4,b.y0-4,b.x1+4,b.y1+4),lab:lb||String(i+1),_b:b}})
+    let key=null;const kk=reg.find(isKey);if(kk!==undefined){const pairs=[...text(kk).matchAll(/(\d{1,2})\s*[-–—:.)]*\s*([А-ЯІЇЄA-Z])/g)];if(pairs.length>=2){key={};pairs.forEach(m=>{key[+m[1]]=m[2]});used.add(kk)}}
+    used.forEach(k=>{gl[k].drop=1})
+    qg.mq={left,right,key,rows:false,src:gl.slice(qk,qe+1).map(g=>g.t).join(' ')+' [зліва '+left.length+' зображень; справа '+right.length+' варіантів]'}
+    qg.mqAt=qe;jobs.push(qg.mq)
+   })
+   // зображення фігур перерисовуємо у вищій роздільності — так надійніше читаються матриці та графи
+   if(jobs.length){try{const k2=2,vp2=pg.getViewport({scale:SC*k2}),c2=document.createElement('canvas');c2.width=Math.ceil(vp2.width);c2.height=Math.ceil(vp2.height);const x2=c2.getContext('2d',{willReadFrequently:true});await pg.render({canvasContext:x2,viewport:vp2}).promise
+    jobs.forEach(mq=>mq.left.forEach(it=>{const b=it._b;if(b){const im=cropDev((b.x0-4)*k2,(b.y0-4)*k2,(b.x1+4)*k2,(b.y1+4)*k2,x2);if(im)it.im=im;delete it._b}}))}catch(e){jobs.forEach(mq=>mq.left.forEach(it=>delete it._b))}}
+  }
+  await detectMatch()
   const bs=gl.map((g,k)=>k).filter(k=>gl[k].bl),WR=pg.view[2];
   bs.forEach((k,j)=>{const g=gl[k],rest=g.t.replace(OR,'');
    if(rest.length>14||/[A-Za-zА-Яа-яІіЇїЄєҐґ]{4,}/.test(rest))return;
@@ -121,9 +170,9 @@ async function parsePdf(f,cb,L0){
    g.im=crop(g.i[0].x+g.i[0].w+1,top,WR,bot);
    if(bare)gl.forEach(o=>{if(!o.bl&&!isQ(o)&&o.y<=top&&o.y>=bot)o.drop=1})});
   gl.forEach(g=>{if(!g.bl&&!g.drop&&g.t.length>2){const z=g.i[g.i.length-1],x0=(()=>{let j=g.i.length>1?g.i.findIndex((_,k)=>k<3&&k<g.i.length-1&&/^\s*\d{1,3}\s*[.)]\s*$/.test(g.i.slice(0,k+1).map(i=>i.s).join('')))+1:0;return (j>0?g.i[j].x:g.i[0].x)-2})();g.im=crop(x0,g.y+1.15*g.hh,z.x+z.w+3,g.y-.45*g.hh)}});
-  gl.forEach(g=>{if(!g.drop&&g.t&&!/^\d{1,3}$/.test(g.t))L.push({t:g.t,n:g.n,b:g.bc,h:g.lc,g:g.gc,r:g.rc,im:g.im||'',gp:g.gap})})}
+  gl.forEach((g,gk)=>{if(!g.drop&&g.t&&!/^\d{1,3}$/.test(g.t))L.push({t:g.t,n:g.n,b:g.bc,h:g.lc,g:g.gc,r:g.rc,im:g.im||'',gp:g.gap});const q0=gl.find(x=>x.mq&&x.mqAt===gk);if(q0)L.push({t:'',n:0,b:0,h:0,g:0,r:0,im:'',gp:0,mq:q0.mq})})}
  let q=null,o=null;const Q=[],fin=()=>{if(q)Q.push(q)};
- const keyMap={};const L2=prepLines(L,keyMap);L2.forEach(l=>{(l=>{let m;if(q&&!QR.test(l.t))q.src+='\n'+l.t;
+ const keyMap={};const L2=prepLines(L,keyMap);L2.forEach(l=>{(l=>{let m;if(l.mq){if(q){q.mq=l.mq;q.src+='\n'+(l.mq.src||'[відповідність]')}return}if(q&&!QR.test(l.t))q.src+='\n'+l.t;
   if((m=KR.exec(l.t))){if(q){q.k=m[1];o=null;q.kd=1}return}
   if((m=QR.exec(l.t))){fin();q={t:l.t.slice(m[0].length),src:l.t,no:+(m[0].match(/\d+/)||[0])[0],gp:l.gp?1:0,keep:l.ki?1:0,im:l.im?[l.im]:[],o:[],a:[],k:''};o=null;return}
   if(!q||q.kd)return;
@@ -231,7 +280,7 @@ async function parseDocx(f,cb){
    const trimLen=x=>x.t.trim().length,totc=parts.reduce((s,x)=>s+trimLen(x),0),hlc=parts.filter(x=>x.hl).reduce((s,x)=>s+trimLen(x),0)
    if(hlc>0&&hlc<totc*0.9&&totc>8){let o='',i=0;while(i<parts.length){if(!parts[i].hl){o+=parts[i].t;i++;continue}let j=i,t='';while(j<parts.length&&parts[j].hl){t+=parts[j].t;j++}const m=/^(\s*)([\s\S]*?)(\s*)$/.exec(t);o+=m[1]+(m[2]?'{{'+m[2]+'}}':'')+m[3];i=j}return o}
    return parts.map(x=>x.t).join('')}
-  const fl=()=>{let t=textOf().replace(/\s+/g,' ').trim();if(imgs.length&&t.length<=24&&!/[A-Za-zА-Яа-яІіЇїЄєҐґ]{4,}/.test(t)&&!/[∪∩∈∉⊂⊄⊕=]/.test(t))t='';if(!t&&!imgs.length&&hasDr){t='[рисунок]';nr=1};hasDr=false
+  const fl=()=>{let t=textOf().replace(/\s+/g,' ').trim();if(imgs.length&&t.length<=24&&!/[A-Za-zА-Яа-яІіЇїЄєҐґ]{4,}/.test(t)&&!/[∪∩∈∉⊂⊄⊕=]/.test(t)&&!/^(?:[А-ЯІЇЄA-Z]|\d{1,2})\s*[.)]$/.test(t))t='';if(!t&&!imgs.length&&hasDr){t='[рисунок]';nr=1};hasDr=false
    if(t||imgs.length||(first&&lab.trim())){if(t||first||imgs.length){const gx=isGood?Math.max(gg,n,1):gg,rx=isBad?Math.max(rr,n,1):rr
     lines.push({t:(first?lab:'')+t,n:Math.max(n,t?1:0),b,h,g:gx,r:rx,im:imgs[0]||'',ki:imgs.length?1:0,gp:0,tb,nr,sg:isGood?1:0,sb:isBad?1:0});for(let q=1;q<imgs.length;q++)lines.push({t:'',n:0,b:0,h:0,g:0,r:0,im:imgs[q],ki:1,gp:0,tb});first=false}}
    parts=[];n=b=h=gg=rr=0;imgs=[];nr=0}
@@ -256,37 +305,53 @@ async function parseDocx(f,cb){
 
 export { parsePdf, parseDocx }
 
-/** Таблиця з двох стовпців під питанням «встановіть відповідність», а також два списки (1,2,3 і А,Б,В) + рядок «Відповідь: 1-В 2-А» → варіанти «ліве ‖ праве». */
+/** Відповідність у DOCX/PDF-тексті: таблиця з двох стовпців (текст і/або зображення), два списки (1,2,3 / А,Б,В) із ключем «Відповідь: 1-Б 2-А».
+ *  Текстові пари без позначок → «лівий ‖ правий»; решта (зображення, позначки) → структура mq для importer. */
+const mqLine=(mq,src)=>({t:'',n:0,b:0,h:0,g:0,r:0,im:'',gp:0,mq:{...mq,src}})
+const parseKey=t=>{const m=[...t.matchAll(/(\d{1,2})\s*[-–—:.)]*\s*([А-ЯІЇЄA-Z])/g)];if(m.length<2)return null;const k={};m.forEach(x=>{k[+x[1]]=x[2]});return k}
 function prepMatch(L){
-  const out=[],unl=t=>t.replace(/^\s*(?:\d{1,2}|[A-Za-zА-ЯІЇЄа-яіїє])\s*[.)]\s+/,'').trim()
+  const out=[]
+  const HDR=/^(термін|поняття|означення|визначення|term|definition|ліворуч|праворуч)(?![а-яіїєa-z])/i
   let i=0,lastQ=null
   while(i<L.length){
     const l=L[i]
     if(QR.test(l.t)&&!l.tb)lastQ=l
-    // --- таблиця
-    if(l.tb&&lastQ&&(MKW.test(lastQ.t)||!out.some(x=>x.t.startsWith('o ')&&x.__q===lastQ))){
-      let j=i;const rows={};while(j<L.length&&L[j].tb&&L[j].tb.t===l.tb.t){const r=L[j].tb.r,c=L[j].tb.c;(rows[r]??={})[c]=((rows[r][c]||'')+' '+L[j].t).trim();j++}
-      const rs=Object.keys(rows).map(Number).sort((a,b)=>a-b).map(r=>rows[r]).filter(r=>r[0]&&r[1])
-      const isHdr=r=>/^(термін|поняття|означення|визначення|term|definition|ліворуч|праворуч)(?![а-яіїєa-z])/i.test(r[0])&&/^(термін|поняття|означення|визначення|term|definition|ліворуч|праворуч)(?![а-яіїєa-z])/i.test(r[1])
-      const data=rs.filter((r,k)=>!(k===0&&isHdr(r))),cols=Math.max(...Object.values(rows).map(r=>Object.keys(r).length))
-      if(cols===2&&data.length>=2&&MKW.test(lastQ.t)){data.forEach(r=>out.push({...l,t:'o '+unl(r[0])+' ‖ '+unl(r[1]),tb:undefined,im:'',ki:0}));i=j;continue}
+    if(l.tb&&lastQ&&MKW.test(lastQ.t)){
+      let j=i;const rows={};while(j<L.length&&L[j].tb&&L[j].tb.t===l.tb.t){const r=L[j].tb.r,c=L[j].tb.c;const cell=((rows[r]??={})[c]??={t:'',im:''});cell.t=(cell.t+' '+L[j].t).trim();if(L[j].im&&!cell.im)cell.im=L[j].im;j++}
+      const ok=c=>c&&(c.t||c.im),allRows=Object.keys(rows).map(Number).sort((a,b)=>a-b).map(r=>rows[r])
+      const data=allRows.filter((r,k)=>!(k===0&&HDR.test((r[0]&&r[0].t)||'')&&HDR.test((r[1]&&r[1].t)||''))),cols=Math.max(...allRows.map(r=>Object.keys(r).length))
+      const lc=data.filter(r=>ok(r[0])).map(r=>r[0]),rc=data.filter(r=>ok(r[1])).map(r=>r[1]),full=data.every(r=>ok(r[0])&&ok(r[1]))
+      if(cols===2&&lc.length>=2&&rc.length>=2){
+        const hasIm=lc.some(c=>c.im)||rc.some(c=>c.im),lm=lc.map(c=>/^(\d{1,2})\s*[.)]\s*([\s\S]*)$/.exec(c.t)),rm=rc.map(c=>/^([А-ЯІЇЄA-Z])\s*[.)]\s*([\s\S]*)$/.exec(c.t))
+        const labeled=lm.some(Boolean)||rm.some(Boolean)
+        if(!hasIm&&!labeled&&full){data.forEach(r=>out.push({...l,t:'o '+r[0].t+' ‖ '+r[1].t,tb:undefined,im:'',ki:0}));i=j;continue}
+        let key=null,end=j;if(j<L.length&&KR.test(L[j].t)){key=parseKey(L[j].t);end=j+1}
+        const left=lc.map((c,k)=>({t:lm[k]?lm[k][2].trim():c.t,im:c.im,lab:lm[k]?lm[k][1]:String(k+1)})),right=rc.map((c,k)=>({t:rm[k]?rm[k][2].trim():c.t,im:c.im,lab:rm[k]?rm[k][1]:''}))
+        const byRow=!key&&!labeled&&full&&lc.length===rc.length
+        out.push(mqLine({left,right,key,rows:byRow,rowsUnsure:hasIm},'[таблиця відповідності: '+data.length+' рядків]'));i=end;continue
+      }
     }
-    // --- два списки
     if(QR.test(l.t)&&MKW.test(l.t)&&!l.tb){
-      let j=i+1;const left=[],right=[];let state=0,ok=true,expL=1
-      while(j<L.length){const t=L[j].t.trim(),mL=/^(\d{1,2})\s*[.)]\s+(.*)$/.exec(t),mR=/^([А-ЯІЇЄA-Z])\s*[.)]\s+(.*)$/.exec(t)
-        if(mL&&+mL[1]===expL&&state===0){left.push(mL[2]);expL++;j++;continue}
-        if(mR&&(left.length>=2)&&right.length<12){state=1;right.push([mR[1],mR[2]]);j++;continue}
-        if(state===0&&left.length&&!mL&&!KR.test(t)&&!QR.test(t)){left[left.length-1]+=' '+t;j++;continue}
-        if(state===1&&right.length&&!KR.test(t)&&!QR.test(t)&&!mL&&!mR){right[right.length-1][1]+=' '+t;j++;continue}
+      let j=i+1;const left=[],right=[];let state=0,expL=1
+      while(j<L.length){const x=L[j],t=x.t.trim(),mL=/^(\d{1,2})\s*[.)]\s*(.*)$/.exec(t),mR=/^([А-ЯІЇЄA-Z])\s*[.)]\s*(.*)$/.exec(t),setR=/^R\d?\s*=\s*[{∅]/.test(t)
+        if(KR.test(t)||x.tb)break
+        if(state===0){
+          if(mL&&+mL[1]===expL){left.push({t:mL[2].trim(),im:x.im||'',lab:String(expL)});expL++;j++;continue}
+          if(!t&&x.im){if(left.length&&!left[left.length-1].im)left[left.length-1].im=x.im;else left.push({t:'',im:x.im,lab:String(expL++)});j++;continue}
+          if(x.im&&!mR){left.push({t,im:x.im,lab:String(expL++)});j++;continue}
+          if(left.length&&!mR&&!setR&&!QR.test(t)&&!x.im){left[left.length-1].t+=' '+t;j++;continue}
+        }
+        if((mR||setR)&&left.length>=2&&right.length<14){state=1;right.push({t:mR?mR[2].trim():t,im:x.im||'',lab:mR?mR[1]:''});j++;continue}
+        if(state===1&&right.length&&!QR.test(t)&&!mR){if(x.im&&!right[right.length-1].im)right[right.length-1].im=x.im;if(t)right[right.length-1].t+=' '+t;j++;continue}
         break}
       if(left.length>=2&&right.length>=2){
-        let key=null,end=j
-        if(j<L.length&&KR.test(L[j].t)){const pairs=[...L[j].t.matchAll(/(\d{1,2})\s*[-–—:.)]*\s*([А-ЯІЇЄA-Z])/g)];if(pairs.length>=left.length){key={};pairs.forEach(m=>{key[+m[1]]=m[2]});end=j+1}}
-        out.push(l)
-        left.forEach((lt,k)=>{const rl=key&&key[k+1]?right.find(x=>x[0]===key[k+1]):null;out.push({...l,t:'o '+lt+' ‖ '+(rl?rl[1]:right[k]?right[k][1]:''),im:'',tb:undefined,ki:0,g:0,r:0,h:0,b:0,nr:key&&rl?0:1})})
-        // зайві праві елементи без пари — зберігаємо як відволікаючі
-        if(key)right.filter(x=>!Object.values(key).includes(x[0])).forEach(x=>out.push({...l,t:'o ‖ '+x[1],im:'',tb:undefined,ki:0,g:0,r:0,h:0,b:0,nr:0}))
+        let key=null,end=j;if(j<L.length&&KR.test(L[j].t)){key=parseKey(L[j].t);if(key)end=j+1}
+        const hasIm=left.some(x=>x.im)||right.some(x=>x.im)
+        if(!hasIm){
+          out.push(l)
+          left.forEach((lt,k)=>{const rl=key&&key[k+1]?right.find(x=>x.lab===key[k+1]):null;out.push({...l,t:'o '+lt.t+' ‖ '+(rl?rl.t:right[k]?right[k].t:''),im:'',tb:undefined,ki:0,g:0,r:0,h:0,b:0,nr:key&&rl?0:1})})
+          if(key)right.filter(x=>!Object.values(key).includes(x.lab)).forEach(x=>out.push({...l,t:'o ‖ '+x.t,im:'',tb:undefined,ki:0,g:0,r:0,h:0,b:0,nr:0}))
+        }else{out.push(l);out.push(mqLine({left,right,key,rows:false},'[відповідність із зображеннями: '+left.length+' / '+right.length+']'))}
         i=end;continue}
     }
     out.push(l);i++

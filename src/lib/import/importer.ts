@@ -1,4 +1,5 @@
 import { fromParsed } from '../legacy'
+import { matrixResolve } from './matrix'
 import type { Question } from '../types'
 import { blankMarker, parseBlanks, uid } from '../util'
 // @ts-ignore — JS-модуль
@@ -11,7 +12,8 @@ export async function importFile(f: File, onProgress: (p: number, n: number) => 
     if (/\.doc$/i.test(f.name)) return { file: name, questions: [], how: '', gaps: [], error: 'Старий формат .doc не читається. Відкрийте у Word і збережіть як .docx (Google Docs: Файл → Завантажити → .docx).' }
     const r = /\.docx$/i.test(f.name) ? await parseDocx(f, onProgress) : await parsePdf(f, onProgress)
     if (!r.qs.length) return { file: name, questions: [], how: '', gaps: [], error: 'Питань не знайдено. Потрібен файл із текстом і нумерацією питань (1. 2. 3.). Скани без тексту поки не підтримуються (OCR — етап 3).' }
-    return { file: name, questions: r.qs.map((q: any, i: number) => upgrade(fromParsed({ ...q, id: undefined }, '', i))), how: r.how, gaps: r.gaps || [] }
+    const questions: Question[] = []; for (let i = 0; i < r.qs.length; i++) questions.push(await matrixResolve(upgrade(fromParsed({ ...r.qs[i], id: undefined }, '', i))))
+    return { file: name, questions, how: r.how, gaps: r.gaps || [] }
   } catch (e: any) {
     return { file: name, questions: [], how: '', gaps: [], error: e && e.name === 'PasswordException' ? 'Файл захищено паролем.' : 'Файл пошкоджено або це не PDF/DOCX.' }
   }
@@ -24,7 +26,7 @@ export function upgrade(q: Question): Question {
   if (q.options.length >= 2 && q.options.every((o) => o.text.includes('‖'))) {
     const ps = q.options.map((o) => o.text.split('‖').map((x) => x.trim()))
     const real = ps.filter((p) => p[0] && p[1])
-    if (real.length >= 2) return { ...q, type: 'match', options: [], answers: [], pairs: real.map((p) => ({ id: uid(), left: p[0], right: p[1] })), needsReview: q.needsReview && ps.some((p) => !p[1]) }
+    if (real.length >= 2) { const left = real.map((p) => ({ id: uid(), text: p[0] })), right = real.map((p) => ({ id: uid(), text: p[1] })); return { ...q, type: 'match', options: [], answers: [], match: { left, right, pairs: left.map((l, i) => ({ left: l.id, right: right[i].id })) }, needsReview: q.needsReview && ps.some((p) => !p[1]) } }
   }
   if (!q.options.length && parseBlanks(q.text).length) return { ...q, type: 'cloze', answers: [], needsReview: false }
   if (q.options.length && /\{\{[^{}]*\}\}/.test(q.text)) q = { ...q, text: q.text.replace(/\{\{([^{}]*)\}\}/g, '$1') }

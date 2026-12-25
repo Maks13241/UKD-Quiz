@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { FileUp, Loader2 } from 'lucide-react'
 import { importFile, importImages, isImageFile, type ImportedFile } from '../lib/import/importer'
 import { listSets, putQuestions, putSet, setQuestions, useQuery } from '../lib/db'
 import { pl, uid } from '../lib/util'
@@ -54,11 +55,11 @@ export default function ImportPage() {
         <label className={`block rounded-2xl border-2 border-dashed p-10 text-center cursor-pointer transition ${drag ? 'border-pr bg-card' : 'border-bd bg-card'}`}
           onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); run([...e.dataTransfer.files]) }}>
           <input type="file" hidden multiple accept="application/pdf,.pdf,.docx,.doc,image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" data-testid="file-input" onChange={(e) => { const l = [...(e.target.files || [])]; e.target.value = ''; run(l) }} />
-          <div className="text-4xl mb-2">📄</div><b>Перетягніть файли чи скриншоти сюди або натисніть, щоб обрати</b>
+          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-pr/10 text-pr"><FileUp size={24} aria-hidden /></div><b>Перетягніть файли чи скриншоти сюди або натисніть, щоб обрати</b>
           <p className="text-mu text-sm mt-1">Правильні відповіді розпізнаються за кольором, жирним шрифтом, виділенням або рядком «Відповідь: Б». Перед збереженням ви все перевірите.</p>
         </label>
       )}
-      {busy && <div className="card mt-3 text-sm" role="status">⏳ {busy}</div>}
+      {busy && <div className="card mt-3 text-sm" role="status"><Loader2 className="inline animate-spin mr-1.5 text-pr" size={15} aria-hidden />{busy}</div>}
       {files.map((f, i) => f.error ? <div key={i} className="card mt-3 !border-er text-er text-sm">✕ «{f.file}»: {f.error}</div> : null)}
       {files.some((f) => !f.error) && (
         <>

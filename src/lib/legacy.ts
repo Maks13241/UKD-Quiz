@@ -1,9 +1,10 @@
 import { allQuestions, listSets, putQuestions, putSet, putQuestions as pq, getMeta, setMeta } from './db'
 import { uid } from './util'
-import type { QSet, Question } from './types'
+import type { MatchData, QSet, Question } from './types'
 
 /** Перетворює питання зі структури версії 1 / виходу парсера в модель StudySpace. */
 export function fromParsed(q: any, setId: string, order: number): Question {
+  if (q.mq) return fromMatchStruct(q, setId, order)
   const opts = (q.o || []).map((x: any) => ({ id: uid(), text: String(x.t || ''), image: x.im || undefined, correct: !!x.c }))
   const nc = opts.filter((x: any) => x.correct).length
   const type = opts.length ? (nc > 1 ? 'multi' : 'single') : 'text'
@@ -31,3 +32,21 @@ export async function migrateLegacy(force = false): Promise<number> {
   return n
 }
 export { allQuestions, putQuestions }
+
+const lat: Record<string, string> = { A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х' }
+const normLab = (x: string) => { const u = (x || '').toUpperCase(); return lat[u] || u }
+/** Структура відповідності з парсера (колонки, ключ) → Question з id-елементами. Пари без ключа не вигадуємо. */
+function fromMatchStruct(q: any, setId: string, order: number): Question {
+  const mq = q.mq, left = mq.left.map((x: any) => ({ id: uid(), text: String(x.t || ''), image: x.im || undefined, _lab: x.lab })), right = mq.right.map((x: any) => ({ id: uid(), text: String(x.t || ''), image: x.im || undefined, _lab: x.lab }))
+  const pairs: { left: string; right: string }[] = []; const notes: string[] = []
+  if (mq.key) {
+    left.forEach((l: any, k: number) => {
+      const letter = mq.key[Number(l._lab) || k + 1], r = letter ? right.find((x: any) => x._lab && normLab(x._lab) === normLab(letter)) : null
+      if (r) pairs.push({ left: l.id, right: r.id }); else notes.push('для елемента ' + (k + 1) + ' не знайдено варіант «' + (letter || '?') + '»')
+    })
+  } else if (mq.rows && left.length === right.length) { left.forEach((l: any, k: number) => pairs.push({ left: l.id, right: right[k].id })); if (mq.rowsUnsure) notes.push('пари визначено лише за рядками таблиці') }
+  else notes.push('у документі не вказано правильних пар')
+  const clean = (a: any[]) => a.map(({ _lab, ...r }) => r)
+  const match: MatchData = { left: clean(left), right: clean(right), pairs }
+  return { id: uid(), setId, type: 'match', text: String(q.t || ''), images: [], imageOnly: false, options: [], answers: [], explanation: '', topic: '', tags: [], difficulty: 2, flagged: false, needsReview: notes.length > 0 || !!q.nr, source: String(q.src || ''), order, match, matchNote: notes.length ? 'Структуру відповідності розпізнано, але ' + notes.join('; ') + '. Перевірте й призначте пари.' : undefined }
+}

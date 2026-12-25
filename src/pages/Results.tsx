@@ -13,7 +13,7 @@ export default function Results() {
     <div className="animate-up max-w-2xl mx-auto">
       <div className="card text-center"><div className={`text-6xl font-extrabold ${p >= 60 ? 'text-ok' : 'text-er'}`}>{p}%</div><div className="text-mu mt-1">Правильно {a.correct} із {a.total} · {fmtDur(a.durationSec)}</div>{a.points !== undefined && a.points !== a.correct && <div className="text-sm mt-1" data-testid="points">Бали: <b>{a.points}</b> із {a.total} (часткові відповіді враховано)</div>}</div>
       <div className="flex gap-2 flex-wrap mt-3">
-        {wrong.length > 0 && <button className="btn btn-p flex-1" onClick={() => nav('/quiz/run', { state: { cfg: { mode: 'mistakes', setIds: a.setIds, ids: wrong.map((x) => x.qid), count: 0, shuf: true, shufo: true, limitMin: 0 } } })}>🔁 Повторити помилки ({wrong.length})</button>}
+        {wrong.length > 0 && <button className="btn btn-p flex-1" onClick={() => nav('/quiz/run', { state: { cfg: { mode: 'mistakes', setIds: a.setIds, ids: wrong.map((x) => x.qid), count: 0, shuf: true, shufo: true, limitMin: 0 } } })}>Повторити помилки ({wrong.length})</button>}
         <Link className="btn flex-1" to="/quiz">Новий тест</Link><Link className="btn" to="/">На головну</Link>
       </div>
       <h2 className="font-bold mt-6 mb-2">Розбір відповідей</h2>

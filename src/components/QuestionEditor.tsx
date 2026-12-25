@@ -1,24 +1,18 @@
 import { useRef } from 'react'
 import type { QType, Question } from '../lib/types'
-import { blankMarker, isValid, newPair, parseBlanks, setBlankAnswers, uid } from '../lib/util'
+import { blankMarker, isValid, newItem, parseBlanks, setBlankAnswers, uid } from '../lib/util'
 import { ConfirmBtn, toast } from './UI'
+import { fileToDataUrl } from './imageUtil'
+import MatchEditor from './MatchEditor'
 
-async function fileToDataUrl(f: File): Promise<string> {
-  const url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = rej; r.readAsDataURL(f) })
-  const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url })
-  const k = Math.min(1, 1000 / Math.max(img.width, img.height)); const c = document.createElement('canvas')
-  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
-  const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height)
-  return c.toDataURL('image/jpeg', 0.85)
-}
 interface P { q: Question; index: number; onChange: (q: Question) => void; onDelete: () => void }
 export default function QuestionEditor({ q, index, onChange, onDelete }: P) {
   const fi = useRef<HTMLInputElement>(null)
   const ta = useRef<HTMLTextAreaElement>(null)
-  const set = (p: Partial<Question>) => { const n = { ...q, ...p }; n.needsReview = !isValid(n); onChange(n) }
+  const set = (p: Partial<Question>) => { const n = { ...q, ...p }; n.needsReview = !isValid(n) || !!n.matchNote; onChange(n) }
   const setType = (type: QType) => {
     if (type === 'cloze') return set({ type })
-    if (type === 'match') return set({ type, pairs: q.pairs && q.pairs.length ? q.pairs : [newPair(), newPair()] })
+    if (type === 'match') return set({ type, ...(q.match || (q.pairs && q.pairs.length) ? {} : { match: { left: [newItem(), newItem()], right: [newItem(), newItem()], pairs: [] } }) })
     if (type === 'text') return set({ type, options: [], answers: q.answers.length ? q.answers : [''] })
     const options = q.options.length ? q.options : [0, 1, 2, 3].map(() => ({ id: uid(), text: '', correct: false }))
     set({ type, options: type === 'single' ? options.map((o, i, a) => ({ ...o, correct: o.correct && a.findIndex((x) => x.correct) === i })) : options })
@@ -43,7 +37,7 @@ export default function QuestionEditor({ q, index, onChange, onDelete }: P) {
           <option value="single">Одна правильна</option><option value="multi">Кілька правильних</option><option value="text">Впишіть відповідь</option><option value="cloze">Вставити пропущене слово</option><option value="match">Встановити відповідність</option>
         </select>
         <input ref={fi} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { set({ images: [...q.images, await fileToDataUrl(f)] }) } catch { toast('Не вдалося додати зображення') } }} />
-        <button className="btn btn-sm" onClick={() => fi.current?.click()}>🖼 Додати зображення</button>
+        <button className="btn btn-sm" onClick={() => fi.current?.click()}>Додати зображення</button>
       </div>
       {q.type === 'cloze' ? (
         <div className="mt-3 space-y-2" data-testid="cloze-editor">
@@ -64,19 +58,7 @@ export default function QuestionEditor({ q, index, onChange, onDelete }: P) {
           <p className="text-xs text-mu">Зайві пробіли ігноруються. Інші допустимі написання розділяйте символом «|».</p>
         </div>
       ) : q.type === 'match' ? (
-        <div className="mt-3 space-y-2" data-testid="match-editor">
-          <label className="lbl">Пари (наприклад, термін — означення). Під час тесту праву колонку буде перемішано.</label>
-          {(q.pairs || []).map((p, i) => (
-            <div key={p.id} className="flex items-start gap-2">
-              <div className="grid flex-1 min-w-0 gap-2 sm:grid-cols-2">
-                <input className="inp" data-testid={'pair-left-' + i} aria-label={'Ліва частина пари ' + (i + 1)} placeholder="Термін" value={p.left} onChange={(e) => set({ pairs: (q.pairs || []).map((x) => (x.id === p.id ? { ...x, left: e.target.value } : x)) })} />
-                <input className="inp" data-testid={'pair-right-' + i} aria-label={'Права частина пари ' + (i + 1)} placeholder="Означення" value={p.right} onChange={(e) => set({ pairs: (q.pairs || []).map((x) => (x.id === p.id ? { ...x, right: e.target.value } : x)) })} />
-              </div>
-              <button className="btn btn-sm mt-1.5" aria-label="Прибрати пару" onClick={() => set({ pairs: (q.pairs || []).filter((x) => x.id !== p.id) })}>✕</button>
-            </div>))}
-          <button className="btn btn-sm" data-testid="add-pair" onClick={() => set({ pairs: [...(q.pairs || []), newPair()] })}>+ Пара</button>
-          {(q.pairs || []).length < 2 && <p className="text-xs text-wa">Потрібні щонайменше дві пари.</p>}
-        </div>
+        <MatchEditor q={q} set={set} />
       ) : q.type === 'text' ? (
         <div className="mt-3"><label className="lbl">Правильні відповіді (кілька допустимих — через «;»)</label><input className="inp" value={q.answers.join('; ')} onChange={(e) => set({ answers: e.target.value.split(/[;|]/).map((s) => s.trim()) })} /></div>
       ) : (

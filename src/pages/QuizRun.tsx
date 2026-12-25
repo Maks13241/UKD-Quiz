@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { ArrowLeft, Flag, Timer } from 'lucide-react'
 import { allProgress, allQuestions, getMeta, getQuestion, putQuestion, saveAttempt, setMeta } from '../lib/db'
-import { clozeAnswers, clozeParts, grade, guardAll, isValid, norm, sameWord, shuffle, uid } from '../lib/util'
+import { clozeAnswers, clozeParts, getMatch, grade, guardAll, isValid, sameItem, sameWord, shuffle, uid } from '../lib/util'
 import { nextProgress } from '../lib/srs'
 import type { Attempt, AttemptItem, Question, QuizCfg, Run, RunQ } from '../lib/types'
 import { ConfirmBtn, Spinner, toast } from '../components/UI'
@@ -23,9 +24,12 @@ async function build(cfg: QuizCfg): Promise<Run | null> {
   const prep = (q: Question): RunQ => {
     let o = q.options; if (cfg.shufo && !o.some((x) => guardAll.test(x.text))) o = shuffle(o)
     if (q.type !== 'match') return { ...q, options: o }
-    const ids = (q.pairs || []).map((p) => p.id); let ro = ids
-    if (cfg.shufo) for (let k = 0; k < 6; k++) { ro = shuffle(ids); if (ids.length < 2 || ro.join() !== ids.join()) break }
-    return { ...q, options: o, rorder: ro }
+    const mm = getMatch(q), rids = mm.right.map((p) => p.id), lids = mm.left.map((p) => p.id); let ro = rids, lo = lids
+    if (cfg.shufo) {
+      for (let k = 0; k < 6; k++) { ro = shuffle(rids); if (rids.length < 2 || ro.join() !== rids.join()) break }
+      lo = shuffle(lids)
+    }
+    return { ...q, options: o, rorder: ro, lorder: lo }
   }
   return { cfg, qs: pool.map(prep), i: 0, items: {}, startedAt: Date.now(), done: false }
 }
@@ -81,13 +85,13 @@ export default function QuizRun() {
   return (
     <div className="animate-up max-w-2xl mx-auto">
       <div className="flex items-center gap-2">
-        <ConfirmBtn label="← Вийти" confirmLabel="Завершити тест?" onConfirm={() => finish(run)} />
-        <span className="flex-1" />{left !== null && <span className={`font-bold tabular-nums ${left < 60 ? 'text-er' : ''}`} aria-label="Залишилось часу">⏱ {mm}</span>}<b>{run.i + 1} / {n}</b>
+        <ConfirmBtn label={<span className="inline-flex items-center gap-1"><ArrowLeft size={13} aria-hidden />Вийти</span>} confirmLabel="Завершити тест?" onConfirm={() => finish(run)} />
+        <span className="flex-1" />{left !== null && <span className={`font-bold tabular-nums ${left < 60 ? 'text-er' : ''}`} aria-label="Залишилось часу"><span className="inline-flex items-center gap-1"><Timer size={15} aria-hidden />{mm}</span></span>}<b>{run.i + 1} / {n}</b>
       </div>
       <div className="h-2 rounded-full bg-bd mt-3 overflow-hidden"><div className="h-full bg-pr transition-all" style={{ width: (run.i / n) * 100 + '%' }} /></div>
       <div className="card mt-4">
         <div className="flex items-center gap-2 mb-2"><span className="text-xs text-mu flex-1">{q.type === 'multi' ? 'Оберіть усі правильні варіанти' : q.type === 'single' ? 'Оберіть одну відповідь' : q.type === 'cloze' ? 'Впишіть пропущені слова' : q.type === 'match' ? 'Встановіть відповідність' : 'Впишіть відповідь'}</span>
-          <button className={`btn btn-sm ${q.flagged ? '!bg-wab !text-wa !border-wa' : ''}`} onClick={flag} aria-label="Позначити помилку в питанні" title="Є помилка в питанні">⚑{q.flagged ? ' Позначено' : ''}</button></div>
+          <button className={`btn btn-sm ${q.flagged ? '!bg-wab !text-wa !border-wa' : ''}`} onClick={flag} aria-label="Позначити помилку в питанні" title="Є помилка в питанні"><Flag size={13} aria-hidden />{q.flagged ? 'Позначено' : ''}</button></div>
         {!q.imageOnly && q.type !== 'cloze' && q.text.trim() !== '' && <h2 className="text-lg font-bold leading-snug whitespace-pre-wrap wrap" data-testid="qtext">{q.text}</h2>}
         {q.images.map((u, i) => <img key={i} className="qimg my-2" src={u} alt="" />)}
         <div className="mt-4 space-y-2.5">
@@ -125,25 +129,51 @@ function ClozeBody({ q, blanks, setBlanks, shown, onEnter }: { q: RunQ; blanks: 
 }
 const sameWord2 = (vars: string[], v: string, cs: boolean) => vars.some((a) => sameWord(a, v, cs))
 
+const PAIR_COLORS = ['bg-pr text-prt', 'bg-ok text-bg', 'bg-wa text-bg', 'bg-er text-bg', 'bg-tx text-bg', 'bg-mu text-bg']
+function ItemView({ it }: { it: { text: string; image?: string } }) {
+  return <span className="flex flex-col gap-1.5 min-w-0 wrap">{it.image && <img className="qimg" style={{ maxHeight: 150, width: 'auto', maxWidth: '100%' }} src={it.image} alt={it.text} />}{it.text && <span className="whitespace-pre-wrap">{it.text}</span>}</span>
+}
+/** Відповідність: два списки; ліворуч — завдання, праворуч — варіанти. Клік по лівому, потім по правому = пара (на телефоні вибір відкривається під лівим елементом). */
 function MatchBody({ q, mt, setMt, shown }: { q: RunQ; mt: Record<string, string>; setMt: (m: Record<string, string>) => void; shown: boolean }) {
-  const pairs = q.pairs || [], order = (q.rorder && q.rorder.length === pairs.length ? q.rorder : pairs.map((p) => p.id)).map((id) => pairs.find((p) => p.id === id)!).filter(Boolean)
-  const used = new Set(Object.values(mt).filter(Boolean))
+  const m = getMatch(q), [act, setAct] = useState<string | null>(null)
+  const pick = <T extends { id: string }>(ids: string[] | undefined, items: T[]): T[] => (ids && ids.length === items.length ? ids : items.map((x) => x.id)).map((id) => items.find((x) => x.id === id)!).filter(Boolean)
+  const L = pick(q.lorder, m.left), Rr = pick(q.rorder, m.right), many = new Set(m.pairs.map((p) => p.right)).size < m.pairs.length
+  const assign = (l: string, r: string) => { const n = { ...mt }; if (!many) for (const k of Object.keys(n)) if (n[k] === r) delete n[k]; n[l] = r; setMt(n); setAct(null) }
+  const clear = (l: string) => { const n = { ...mt }; delete n[l]; setMt(n) }
+  const right = (id?: string) => m.right.find((x) => x.id === id)
+  const good = (l: string) => { const p = m.pairs.find((x) => x.left === l), a = right(mt[l]), b = right(p?.right); return !!a && !!b && (a.id === b.id || sameItem(a, b)) }
+  const num = (id: string) => L.findIndex((x) => x.id === id) + 1
   return (
-    <div className="space-y-3" data-testid="match">
-      {pairs.map((p, i) => {
-        const chosen = pairs.find((x) => x.id === mt[p.id]), good = !!chosen && norm(chosen.right) === norm(p.right)
-        return (
-          <div key={p.id} className={`rounded-2xl border-2 p-3 ${shown ? (good ? 'border-ok bg-okb' : 'border-er bg-erb') : 'border-bd bg-card'}`}>
-            <div className="font-semibold wrap whitespace-pre-wrap">{i + 1}. {p.left}</div>
-            <select className="inp mt-2" data-testid={'match-' + i} aria-label={'Відповідність для: ' + p.left} disabled={shown} value={mt[p.id] || ''}
-              onChange={(e) => { const n = { ...mt }; if (e.target.value) n[p.id] = e.target.value; else delete n[p.id]; setMt(n) }}>
-              <option value="">— оберіть —</option>
-              {order.map((o) => <option key={o.id} value={o.id} disabled={used.has(o.id) && mt[p.id] !== o.id}>{o.right}</option>)}
-            </select>
-            {shown && !good && <div className="text-xs mt-1.5 text-ok wrap">Правильно: {p.right}</div>}
-          </div>
-        )
-      })}
+    <div className="grid gap-3 md:grid-cols-2" data-testid="match">
+      <div className="space-y-2.5" data-testid="match-left">
+        {L.map((l, i) => {
+          const a = right(mt[l.id]), sel = act === l.id, ok = shown && good(l.id), bad = shown && !ok
+          return (
+            <div key={l.id} className={`rounded-2xl border-2 p-3 transition ${shown ? (ok ? 'border-ok bg-okb' : 'border-er bg-erb') : sel ? 'border-pr bg-pr/10' : 'border-bd bg-card'}`}>
+              <button type="button" disabled={shown} data-testid={'ml-' + i} aria-pressed={sel} aria-label={`Елемент ${i + 1}: ${l.text || 'зображення'}`} onClick={() => setAct(sel ? null : l.id)} className="flex w-full items-start gap-3 text-left">
+                <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-xs font-bold ${a ? PAIR_COLORS[i % 6] : 'border-2 border-bd text-mu'}`}>{i + 1}</span>
+                <ItemView it={l} />
+              </button>
+              {a && <div className="mt-2 flex items-start gap-2 rounded-xl bg-bg p-2 md:hidden" data-testid={'chosen-' + i}><span className="text-mu text-xs mt-0.5">→</span><ItemView it={a} />{!shown && <button className="btn btn-sm ml-auto" onClick={() => clear(l.id)} aria-label="Скасувати вибір">✕</button>}</div>}
+              {a && !shown && <button className="hidden md:inline-flex btn btn-sm mt-2" onClick={() => clear(l.id)} aria-label="Скасувати пару">✕ Скасувати пару</button>}
+              {bad && <div className="mt-2 text-xs text-ok"><div className="mb-1">Правильно:</div>{right(m.pairs.find((p) => p.left === l.id)?.right) && <ItemView it={right(m.pairs.find((p) => p.left === l.id)!.right)!} />}</div>}
+              {sel && !shown && <div className="md:hidden mt-3 grid gap-2" data-testid="picker">{Rr.map((r, k) => <button key={r.id} type="button" data-testid={'mp-' + k} onClick={() => assign(l.id, r.id)} className="rounded-xl border-2 border-bd bg-card p-2.5 text-left hover:border-pr"><span className="mr-2 text-xs font-bold text-mu">{String.fromCharCode(1040 + k)}</span><ItemView it={r} /></button>)}</div>}
+            </div>)
+        })}
+      </div>
+      <div className="hidden md:block space-y-2.5" data-testid="match-right">
+        {Rr.map((r, k) => {
+          const owners = L.filter((l) => mt[l.id] === r.id)
+          return (
+            <button key={r.id} type="button" disabled={shown} data-testid={'mr-' + k} aria-label={`Варіант ${String.fromCharCode(1040 + k)}: ${r.text || 'зображення'}`}
+              onClick={() => { if (act) assign(act, r.id); else if (owners[0]) clear(owners[0].id) }}
+              className={`flex w-full items-start gap-3 rounded-2xl border-2 p-3 text-left transition bg-card ${act && !shown ? 'border-bd hover:border-pr' : 'border-bd'} ${owners.length ? 'ring-2 ring-pr/30' : ''}`}>
+              <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 border-bd text-xs font-bold text-mu">{String.fromCharCode(1040 + k)}</span>
+              <ItemView it={r} />
+              <span className="ml-auto flex gap-1">{owners.map((o) => <span key={o.id} className={`grid h-6 w-6 place-items-center rounded-md text-[11px] font-bold ${PAIR_COLORS[(num(o.id) - 1) % 6]}`}>{num(o.id)}</span>)}</span>
+            </button>)
+        })}
+      </div>
     </div>
   )
 }

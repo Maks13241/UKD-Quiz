@@ -30,7 +30,7 @@ export default function SetPage() {
     <div className="animate-up">
       <Link to="/library" className="text-sm text-mu hover:text-pr" onClick={flush}>← Мої тести</Link>
       <PageTitle title={s.name} sub={`${local.length} питань · зміни зберігаються автоматично`}>
-        <Link className="btn btn-p" to={'/quiz?set=' + id} onClick={flush}>▶ Пройти</Link>
+        <Link className="btn btn-p" to={'/quiz?set=' + id} onClick={flush}>Пройти</Link>
       </PageTitle>
       <div className="card mb-3 grid gap-2 sm:grid-cols-2">
         <div><label className="lbl">Назва</label><input className="inp" value={s.name} onChange={(e) => putSet({ ...s, name: e.target.value, updatedAt: Date.now() })} /></div>

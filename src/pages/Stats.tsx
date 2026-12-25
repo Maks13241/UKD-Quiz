@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { BarChart3 } from 'lucide-react'
 import { allProgress, allQuestions, listAttempts, listSets, useQuery } from '../lib/db'
 import { dayKey, fmtDur, pct } from '../lib/util'
 import { isDifficult, isMastered } from '../lib/srs'
@@ -7,7 +8,7 @@ import { Empty, PageTitle, Spinner, Stat } from '../components/UI'
 export default function Stats() {
   const d = useQuery(async () => ({ att: await listAttempts(), pr: await allProgress(), qs: await allQuestions(), sets: await listSets() }))
   if (!d) return <Spinner />
-  if (!d.att.length) return <Empty icon="📊" title="Статистики ще немає" text="Пройдіть перший тест — і тут з’являться ваші результати."><Link className="btn btn-p" to="/quiz">Пройти тест</Link></Empty>
+  if (!d.att.length) return <Empty icon={<BarChart3 size={24} />} title="Статистики ще немає" text="Пройдіть перший тест — і тут з’являться ваші результати."><Link className="btn btn-p" to="/quiz">Пройти тест</Link></Empty>
   const total = d.att.reduce((s, a) => s + a.total, 0), right = d.att.reduce((s, a) => s + a.correct, 0), secs = d.att.reduce((s, a) => s + a.durationSec, 0)
   const days = Array.from({ length: 14 }, (_, i) => { const t = Date.now() - (13 - i) * 864e5, k = dayKey(t), at = d.att.filter((a) => dayKey(a.finishedAt) === k); const n = at.reduce((s, a) => s + a.total, 0), c = at.reduce((s, a) => s + a.correct, 0); return { k, n, c, l: new Date(t).getDate() } })
   const mx = Math.max(1, ...days.map((x) => x.n))

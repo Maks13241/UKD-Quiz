@@ -15,11 +15,11 @@ export function ConfirmBtn({ onConfirm, label, confirmLabel = 'Точно?', cla
   useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 2600); return () => clearTimeout(t) }, [armed])
   return <button className={`btn btn-sm ${armed ? '!border-er !text-er' : ''} ${className}`} onClick={() => (armed ? (setArmed(false), onConfirm()) : setArmed(true))}>{armed ? confirmLabel : label}</button>
 }
-export const Empty = ({ icon, title, text, children }: { icon: string; title: string; text?: string; children?: ReactNode }) => (
-  <div className="card text-center py-10 animate-up"><div className="text-4xl mb-2">{icon}</div><div className="font-bold">{title}</div>{text && <p className="text-mu text-sm mt-1 mb-4">{text}</p>}<div className="flex gap-2 justify-center flex-wrap">{children}</div></div>
+export const Empty = ({ icon, title, text, children }: { icon: ReactNode; title: string; text?: string; children?: ReactNode }) => (
+  <div className="card text-center py-10 animate-up"><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-pr/10 text-pr">{icon}</div><div className="font-bold">{title}</div>{text && <p className="text-mu text-sm mt-1 mb-4">{text}</p>}<div className="flex gap-2 justify-center flex-wrap">{children}</div></div>
 )
 export const PageTitle = ({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) => (
-  <div className="flex items-start gap-3 flex-wrap mb-4"><div className="basis-full sm:basis-0 sm:flex-1 min-w-0"><h1 className="text-2xl font-extrabold tracking-tight wrap">{title}</h1>{sub && <p className="text-mu text-sm mt-0.5">{sub}</p>}</div>{children}</div>
+  <div className="flex items-start gap-3 flex-wrap mb-4"><div className="basis-full sm:basis-0 sm:flex-1 min-w-0"><h1 className="text-2xl font-bold tracking-tight wrap">{title}</h1>{sub && <p className="text-mu text-sm mt-0.5">{sub}</p>}</div>{children}</div>
 )
 export const Spinner = () => <div className="text-mu text-sm py-10 text-center">Завантаження…</div>
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {

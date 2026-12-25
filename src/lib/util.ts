@@ -1,4 +1,4 @@
-import type { Question, Pair } from './types'
+import type { Question, Pair, MatchData, MatchItem } from './types'
 export const uid = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36))
 export const shuffle = <T,>(a: T[]): T[] => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]] } return r }
 export const norm = (s: string) => s.toLowerCase().replace(/[’ʼ`]/g, "'").replace(/\s+/g, ' ').replace(/[.,;:!?]+$/, '').trim()
@@ -30,10 +30,21 @@ export const sameWord = (a: string, b: string, cs: boolean) => { const x = clean
 /** Питання придатне для проходження: є що вибирати / є правильна відповідь. */
 export const isValid = (q: Question) => {
   if (q.type === 'cloze') { const b = parseBlanks(q.text); return b.length > 0 && b.every((x) => x.answers.length > 0) }
-  if (q.type === 'match') { const p = q.pairs || []; return p.length >= 2 && p.every((x) => x.left.trim() && x.right.trim()) }
+  if (q.type === 'match') return !q.matchNote && matchOk(getMatch(q))
   return q.type === 'text' ? q.answers.some((a) => a.trim()) : q.options.length > 1 && q.options.some((o) => o.correct) && (q.type !== 'single' || q.options.filter((o) => o.correct).length >= 1)
 }
 export const emptyQuestion = (setId: string, order: number): Question => ({ id: uid(), setId, type: 'single', text: '', images: [], imageOnly: false, options: [0, 1, 2, 3].map(() => ({ id: uid(), text: '', correct: false })), answers: [], explanation: '', topic: '', tags: [], difficulty: 2, flagged: false, needsReview: true, source: '', order })
+/** Нормалізує стару модель (pairs) і нову (match) до одного вигляду; id похідні від id пари — стабільні. */
+export function getMatch(q: Question): MatchData {
+  if (q.match) return q.match
+  const ps = q.pairs || []
+  return { left: ps.map((p) => ({ id: p.id + ':l', text: p.left })), right: ps.map((p) => ({ id: p.id + ':r', text: p.right })), pairs: ps.map((p) => ({ left: p.id + ':l', right: p.id + ':r' })) }
+}
+const hasContent = (i: MatchItem) => !!(i.text.trim() || i.image)
+export const sameItem = (a: MatchItem, b: MatchItem) => (!!a.image || !!b.image ? a.image === b.image && norm(a.text) === norm(b.text) : !!norm(a.text) && norm(a.text) === norm(b.text))
+export const matchOk = (m: MatchData) => m.left.length >= 2 && m.right.length >= 2 && m.left.every(hasContent) && m.right.every(hasContent) && m.left.every((l) => { const p = m.pairs.find((x) => x.left === l.id); return !!p && m.right.some((r) => r.id === p.right) })
+export const newItem = (): MatchItem => ({ id: uid(), text: '' })
+export const matchLabel = (i: MatchItem, k: number) => i.text.trim() || (i.image ? 'Зображення ' + (k + 1) : '(порожньо)')
 export const newPair = (): Pair => ({ id: uid(), left: '', right: '' })
 export interface Resp { sel: string[]; txt: string; blanks: string[]; match: Record<string, string> }
 export interface Grade { score: number; ok: boolean }
@@ -45,9 +56,9 @@ export function grade(q: Question, r: Resp): Grade {
     return { score: c / bl.length, ok: c === bl.length }
   }
   if (q.type === 'match') {
-    const ps = q.pairs || []; if (!ps.length) return { score: 0, ok: false }
-    const c = ps.filter((p) => { const chosen = ps.find((x) => x.id === r.match[p.id]); return !!chosen && norm(chosen.right) === norm(p.right) }).length
-    return { score: c / ps.length, ok: c === ps.length }
+    const m = getMatch(q); if (!m.left.length) return { score: 0, ok: false }
+    const c = m.left.filter((l) => { const p = m.pairs.find((x) => x.left === l.id), chosen = r.match[l.id]; if (!p || !chosen) return false; if (chosen === p.right) return true; const a = m.right.find((x) => x.id === chosen), b = m.right.find((x) => x.id === p.right); return !!a && !!b && sameItem(a, b) }).length
+    return { score: c / m.left.length, ok: c === m.left.length }
   }
   const ok = check(q, r.sel, r.txt); return { score: ok ? 1 : 0, ok }
 }

@@ -194,3 +194,96 @@ export async function ocrImage(f: File, progress: (p: number) => void): Promise<
   }
   return { lines, preview: pv.toDataURL('image/jpeg', 0.7), synthetic, doc: hasQ }
 }
+
+/* ---------- Матриці відношень: зображення → множина пар ---------- */
+export interface MatrixResult { pairs: string[]; rows: string[]; cols: string[] }
+/** Матриця з лініями таблиці: клітинки за лініями, «0» (є замкнений отвір) і «1» розрізняємо за формою — без OCR. */
+function gridMatrix(dark: Uint8Array, w: number, h: number): MatrixResult | null {
+  const runs = (isRow: boolean) => {
+    const n = isRow ? h : w, m = isRow ? w : h, out: [number, number][] = []; let st = -1
+    for (let i = 0; i <= n; i++) {
+      let c = 0; if (i < n) for (let j = 0; j < m; j++) c += dark[isRow ? i * w + j : j * w + i]
+      const on = i < n && c > 0.55 * m
+      if (on && st < 0) st = i; else if (!on && st >= 0) { out.push([st, i - 1]); st = -1 }
+    }
+    return out
+  }
+  const spans = (ls: [number, number][], total: number) => {
+    const b: [number, number][] = []; let prev = 0
+    ls.forEach(([a, e]) => { b.push([prev, a - 1]); prev = e + 1 }); b.push([prev, total - 1])
+    const sz = b.map(([a, e]) => e - a).sort((x, y) => x - y), med = sz[Math.floor(sz.length / 2)] || 1
+    return b.filter(([a, e]) => e - a > 0.4 * med)
+  }
+  const rs = spans(runs(true), h), cs = spans(runs(false), w), n = rs.length - 1
+  if (n < 2 || n > 9 || cs.length !== rs.length) return null
+  const pairs: string[] = [], labs = Array.from({ length: n }, (_, i) => String(i + 1))
+  for (let r = 1; r <= n; r++) for (let c = 1; c <= n; c++) {
+    const [y0, y1] = rs[r], [x0, x1] = cs[c]; let cnt = 0, bx0 = 1e9, bx1 = -1, by0 = 1e9, by1 = -1
+    for (let y = y0 + 3; y < y1 - 3; y++) for (let x = x0 + 3; x < x1 - 3; x++) if (dark[y * w + x]) { cnt++; bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y) }
+    if (cnt < 12) return null
+    const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1, seen = new Uint8Array(bw * bh), st: number[] = []
+    const free = (x: number, y: number) => !dark[(by0 + y) * w + bx0 + x]
+    for (let x = 0; x < bw; x++) for (const y of [0, bh - 1]) if (free(x, y) && !seen[y * bw + x]) { seen[y * bw + x] = 1; st.push(y * bw + x) }
+    for (let y = 0; y < bh; y++) for (const x of [0, bw - 1]) if (free(x, y) && !seen[y * bw + x]) { seen[y * bw + x] = 1; st.push(y * bw + x) }
+    while (st.length) { const v = st.pop()!, x = v % bw, y = (v - x) / bw; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx >= 0 && xx < bw && yy >= 0 && yy < bh && !seen[yy * bw + xx] && free(xx, yy)) { seen[yy * bw + xx] = 1; st.push(yy * bw + xx) } } }
+    let hole = 0; for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (free(x, y) && !seen[y * bw + x]) hole++
+    if (hole > 0.05 * bw * bh && bw > 0.4 * bh) continue // «0»
+    if (hole === 0 && bw < 0.75 * bh) pairs.push(r + ',' + c); else return null
+  }
+  return { pairs, rows: labs, cols: labs }
+}
+/** Зчитує матрицю відношення з картинки. Спершу — за лініями таблиці, інакше — OCR цифр (шапка «R 1 2 3 4»). null — якщо ненадійно. */
+export async function ocrMatrix(src: string): Promise<MatrixResult | null> {
+  const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src })
+  const k = Math.max(3, Math.ceil(520 / Math.max(img.width, 1))), W = img.width * k, H = img.height * k
+  const c = document.createElement('canvas'); c.width = W + 40; c.height = H + 40
+  const x = c.getContext('2d', { willReadFrequently: true })!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(img, 20, 20, W, H)
+  const id = x.getImageData(0, 0, c.width, c.height), d = id.data, cw = c.width, ch = c.height
+  const lum = new Uint8Array(cw * ch), hist = new Array(256).fill(0); for (let i = 0; i < cw * ch; i++) { const v = Math.round(d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11); lum[i] = v; hist[v]++ }
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i]
+  let wB = 0, sB = 0, best = 0, thr = 150; for (let i = 0; i < 256; i++) { wB += hist[i]; if (!wB) continue; const wF = cw * ch - wB; if (!wF) break; sB += i * hist[i]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; thr = i } }
+  const dark = new Uint8Array(cw * ch); for (let i = 0; i < cw * ch; i++) dark[i] = lum[i] <= Math.min(thr, 170) ? 1 : 0
+  const g = gridMatrix(dark, cw, ch); if (g) return g
+  // запасний шлях: прибираємо лінії й читаємо цифри Tesseract-ом
+  for (let r = 0; r < ch; r++) { let n = 0; for (let q = 0; q < cw; q++) n += dark[r * cw + q]; if (n > 0.55 * cw) for (let q = 0; q < cw; q++) dark[r * cw + q] = 0 }
+  for (let q = 0; q < cw; q++) { let n = 0; for (let r = 0; r < ch; r++) n += dark[r * cw + q]; if (n > 0.55 * ch) for (let r = 0; r < ch; r++) dark[r * cw + q] = 0 }
+  for (let i = 0; i < cw * ch; i++) { const v = dark[i] ? 0 : 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255 }
+  x.putImageData(id, 0, 0)
+  const w = (await getWorker()) as any
+  await w.setParameters({ tessedit_char_whitelist: '0123456789R', tessedit_pageseg_mode: '6' })
+  let data: any
+  try { data = (await w.recognize(c)).data } finally { await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' }) }
+  const syms: { t: string; cx: number; cy: number; h: number; w: number }[] = []
+  const take = (arr: any[]) => arr.forEach((s) => { const t = String(s.text || '').trim(); if (/^[0-9R]$/.test(t)) { const w2 = s.bbox.x1 - s.bbox.x0, h2 = s.bbox.y1 - s.bbox.y0; if (t === '1' && w2 / Math.max(h2, 1) < 0.2) return; syms.push({ t, cx: (s.bbox.x0 + s.bbox.x1) / 2, cy: (s.bbox.y0 + s.bbox.y1) / 2, h: h2, w: w2 }) } })
+  if (data.symbols && data.symbols.length) take(data.symbols)
+  if (syms.length < 6) return null
+  const mh = [...syms].map((s) => s.h).sort((a, b) => a - b)[Math.floor(syms.length / 2)] || 1
+  syms.sort((a, b) => a.cy - b.cy); const rows: typeof syms[] = []
+  syms.forEach((s) => { const r = rows[rows.length - 1]; if (r && Math.abs(r[0].cy - s.cy) < mh * 0.7) r.push(s); else rows.push([s]) })
+  rows.forEach((r) => r.sort((a, b) => a.cx - b.cx))
+  const header: typeof syms = []; for (const s of rows[0]) if (s.t === String(header.length + 1)) header.push(s)
+  const n = header.length; if (n < 2 || n > 9 || rows.length - 1 !== n) return null
+  const cols = header.map((_, i) => String(i + 1)), cx = header.map((s) => s.cx), cwid = (cx[n - 1] - cx[0]) / (n - 1), pairs: string[] = []
+  for (let r = 1; r <= n; r++) {
+    const vals: (string | null)[] = cols.map(() => null)
+    for (const s of rows[r]) {
+      if (s.cx < cx[0] - cwid * 0.5) continue
+      let bj = -1, bd = 1e9; cx.forEach((c2, j) => { const dd = Math.abs(c2 - s.cx); if (dd < bd) { bd = dd; bj = j } })
+      if (bd > cwid * 0.45) continue
+      const v = s.t === '1' ? '1' : ['0', '9', '8', '6'].includes(s.t) ? '0' : null
+      if (v === null || (vals[bj] !== null && vals[bj] !== v)) return null
+      vals[bj] = v
+    }
+    if (vals.some((v) => v === null)) return null
+    vals.forEach((v, j) => { if (v === '1') pairs.push(r + ',' + cols[j]) })
+  }
+  return { pairs, rows: cols, cols }
+}
+/** Множина пар з тексту виду R={(1,1),(2,3)} або ∅. */
+export function parsePairSet(t: string): string[] | null {
+  const s = t.replace(/\s+/g, '')
+  if (/^R?=?[{(]?[∅Ø]/.test(s) || /^R?=?\{\}$/.test(s)) return []
+  const m = [...s.matchAll(/\((\d+)[,;](\d+)\)/g)]
+  return m.length ? m.map((x) => x[1] + ',' + x[2]) : null
+}
+if ((globalThis as any).__ocrDebugOn) (globalThis as any).__ocrMatrix = ocrMatrix
